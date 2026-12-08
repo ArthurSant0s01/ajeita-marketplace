@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { getSql } from '../server/db'
+import { getSql } from '../server/db.js'
 
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
   try {
