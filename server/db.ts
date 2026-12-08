@@ -1,9 +1,10 @@
 import { neon } from '@neondatabase/serverless'
 
-const connectionString = process.env.DATABASE_URL
+let cachedSql: ReturnType<typeof neon> | undefined
 
-if (!connectionString) {
-  throw new Error('DATABASE_URL is not configured')
+export function getSql() {
+  const connectionString = process.env.DATABASE_URL
+  if (!connectionString) throw new Error('DATABASE_URL is not configured')
+  cachedSql ??= neon(connectionString)
+  return cachedSql
 }
-
-export const sql = neon(connectionString)
