@@ -20,7 +20,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos.', details: parsed.error.flatten() })
 
     try {
-      const [created] = await getSql()`
+      const result = await getSql()`
         insert into public.service_requests
           (customer_id, category, title, description, location, customer_name, customer_phone)
         values
@@ -28,6 +28,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
            ${parsed.data.location}, ${parsed.data.customerName}, ${parsed.data.customerPhone})
         returning id, category, title, location, status, created_at
       `
+      const created = Array.isArray(result) ? result[0] : result.rows[0]
       return res.status(201).json({ request: created })
     } catch {
       return res.status(500).json({ error: 'Não foi possível registar o pedido.' })
@@ -45,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         order by created_at desc
         limit 100
       `
-      return res.status(200).json({ requests: rows })
+      return res.status(200).json({ requests: Array.isArray(rows) ? rows : rows.rows })
     } catch {
       return res.status(500).json({ error: 'Não foi possível carregar os pedidos.' })
     }
