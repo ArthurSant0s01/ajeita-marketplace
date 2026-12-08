@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { z } from 'zod'
-import { requireAdmin, requireUser } from '../server/auth'
-import { getSql } from '../server/db'
+import { requireAdmin, requireUser } from '../server/auth.js'
+import { getSql } from '../server/db.js'
 
 const requestSchema = z.object({
   category: z.string().trim().min(2).max(80),
