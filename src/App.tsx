@@ -1,0 +1,99 @@
+import { useEffect, useMemo, useState } from 'react'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { ArrowRight, BadgeCheck, Check, Hammer, HardHat, Home, MapPin, Menu, Paintbrush, Search, ShieldCheck, Sparkles, Wrench, X } from 'lucide-react'
+
+type Status = 'Novo' | 'A contactar' | 'Propostas recebidas' | 'Contratado' | 'Concluído'
+type Request = { id:string; category:string; title:string; description:string; location:string; name:string; email:string; phone:string; createdAt:string; status:Status }
+type Provider = { id:string; name:string; kind:'Profissional independente'|'Empresa'; category:string; location:string; phone:string; email:string; description:string; createdAt:string; approved:boolean }
+type Offer = { id:string; requestId:string; providerName:string; price:string; message:string; createdAt:string }
+
+const categories = [
+  {name:'Remodelações',detail:'Renove divisões e habitações',icon:Home},
+  {name:'Pladur',detail:'Paredes, tectos e divisórias',icon:Hammer},
+  {name:'Pintura',detail:'Pintura interior e exterior',icon:Paintbrush},
+  {name:'Electricidade',detail:'Instalações e reparações',icon:Wrench},
+  {name:'Canalização',detail:'Água, torneiras e tubagens',icon:Wrench},
+  {name:'Pequenas reparações',detail:'Pequenos trabalhos em casa',icon:Hammer},
+  {name:'Jardinagem',detail:'Manutenção de jardins',icon:Sparkles},
+  {name:'Limpezas',detail:'Limpeza doméstica e profunda',icon:Sparkles},
+  {name:'Construção civil',detail:'Trabalhos de construção',icon:HardHat},
+  {name:'Carpintaria',detail:'Móveis, portas e madeira',icon:Hammer},
+]
+const regions = ['Guimarães','Vizela','Fafe','Braga','Vila Nova de Famalicão','Felgueiras','Outra localidade']
+const demo:Request[] = [
+ {id:'AJ-DEMO-01',category:'Pintura',title:'Pintura de sala e corredor',description:'Pintura de sala e corredor num apartamento. Pretendo orçamento com materiais incluídos.',location:'Guimarães',name:'Pedido de demonstração',email:'demo@example.com',phone:'',createdAt:new Date().toISOString(),status:'Novo'}
+]
+const read=<T,>(key:string,fallback:T):T=>{try{const v=localStorage.getItem(key);return v?JSON.parse(v) as T:fallback}catch{return fallback}}
+const supabaseUrl=import.meta.env.VITE_SUPABASE_URL as string|undefined
+const supabaseKey=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined
+const db:SupabaseClient|null=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey):null
+
+export default function App(){
+ const [page,setPage]=useState<'home'|'request'|'provider'|'admin'>('home')
+ const [menu,setMenu]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('')
+ const [requests,setRequests]=useState<Request[]>(()=>read('ajeita_requests',demo))
+ const [providers,setProviders]=useState<Provider[]>(()=>read('ajeita_providers',[]))
+ const [offers,setOffers]=useState<Offer[]>(()=>read('ajeita_offers',[]))
+ const [toast,setToast]=useState('')
+ const [all,setAll]=useState(false)
+ useEffect(()=>localStorage.setItem('ajeita_requests',JSON.stringify(requests)),[requests])
+ useEffect(()=>localStorage.setItem('ajeita_providers',JSON.stringify(providers)),[providers])
+ useEffect(()=>localStorage.setItem('ajeita_offers',JSON.stringify(offers)),[offers])
+ const visible=useMemo(()=>categories.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())),[query])
+ const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),3500)}
+ const go=(p:typeof page)=>{setPage(p);setMenu(false);window.scrollTo({top:0,behavior:'smooth'})}
+ async function addRequest(data:Omit<Request,'id'|'createdAt'|'status'>){
+  const item:Request={...data,id:'AJ-'+Date.now().toString().slice(-7),createdAt:new Date().toISOString(),status:'Novo'}
+  if(db){const {error}=await db.from('service_requests').insert({category:item.category,title:item.title,description:item.description,location:item.location,customer_name:item.name,customer_email:item.email,customer_phone:item.phone,status:item.status});if(error){notify('Erro ao guardar pedido: '+error.message);return}}
+  setRequests(v=>[item,...v]);go('home');notify('Pedido registado. A equipa AJEITA irá analisá-lo.')
+ }
+ async function addProvider(data:Omit<Provider,'id'|'createdAt'|'approved'>){
+  const item:Provider={...data,id:'PR-'+Date.now().toString().slice(-7),createdAt:new Date().toISOString(),approved:false}
+  if(db){const {error}=await db.from('providers').insert({name:item.name,provider_type:item.kind,category:item.category,location:item.location,phone:item.phone,email:item.email,description:item.description,approved:false});if(error){notify('Erro ao guardar candidatura: '+error.message);return}}
+  setProviders(v=>[item,...v]);go('home');notify('Candidatura recebida. Será analisada pela equipa.')
+ }
+ async function status(id:string,s:Status){if(db){const {error}=await db.from('service_requests').update({status:s}).eq('id',id);if(error){notify(error.message);return}}setRequests(v=>v.map(r=>r.id===id?{...r,status:s}:r));notify('Estado actualizado.')}
+ async function approve(id:string){if(db){const {error}=await db.from('providers').update({approved:true}).eq('id',id);if(error){notify(error.message);return}}setProviders(v=>v.map(p=>p.id===id?{...p,approved:true}:p));notify('Prestador aprovado.')}
+ async function offer(id:string,n:string,p:string,m:string){const item:Offer={id:'OF-'+Date.now(),requestId:id,providerName:n,price:p,message:m,createdAt:new Date().toISOString()};if(db){const {error}=await db.from('offers').insert({request_id:id,provider_name:n,price:p,message:m});if(error){notify(error.message);return}}setOffers(v=>[item,...v]);notify('Proposta registada.')}
+ return <div className="app">
+  <header className="header"><div className="head-inner">
+   <button className="brand" onClick={()=>go('home')}><span className="mark">a.</span><span>AJEITA<small>PRECISOU? AJEITA.</small></span></button>
+   <nav className={menu?'nav open':'nav'}><button onClick={()=>go('home')}>Início</button><a href="#servicos" onClick={()=>go('home')}>Serviços</a><button onClick={()=>go('provider')}>Sou profissional</button><button onClick={()=>go('admin')}>Gestão</button></nav>
+   <div className="head-actions"><button className="btn outline desktop" onClick={()=>go('provider')}>Quero prestar serviços</button><button className="btn primary" onClick={()=>go('request')}>Pedir serviço <ArrowRight size={16}/></button></div>
+   <button className="menu" onClick={()=>setMenu(v=>!v)} aria-label="Menu">{menu?<X/>:<Menu/>}</button>
+  </div></header>
+  {page==='home'&&<main>
+   <section className="hero"><div className="hero-inner"><div className="hero-copy"><span className="eyebrow"><i/> GUIMARÃES E ARREDORES</span><h1>Precisou de ajuda?<br/><em>Ajeita.</em></h1><p>Encontre profissionais e empresas para obras, reparações e serviços do dia a dia. Peça um orçamento sem complicações.</p><div className="hero-actions"><button className="btn primary" onClick={()=>go('request')}>Pedir um serviço <ArrowRight size={17}/></button><button className="btn light" onClick={()=>go('provider')}>Sou profissional</button></div><div className="trust"><ShieldCheck size={16}/> Pedidos acompanhados pela equipa AJEITA</div></div>
+    <div className="visual"><div className="visual-card"><div className="visual-top"><span>O seu próximo projecto</span><b>AJEITA</b></div><div className="house"><div className="roof"/><div className="house-body"><div/><span/></div></div><div className="visual-bottom"><span><strong>Profissionais locais</strong><small>Na sua zona</small></span><i><ArrowRight/></i></div></div><div className="floating"><Check size={17}/><span><b>Pedido simples</b><small>Comece em 2 minutos</small></span></div><div className="stamp">FEITO<br/>À MEDIDA</div></div>
+   </div></section>
+   <section className="search-wrap"><div className="search"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Que serviço procura? Ex.: pintura, canalização..."/><button className="btn primary" onClick={()=>{setCategory(visible[0]?.name||'');go('request')}}>Pesquisar</button></div><small><MapPin size={13}/> Começamos em Guimarães e arredores</small></section>
+   <section className="section" id="servicos"><div className="section-head"><div><span className="eyebrow">ENCONTRE O QUE PRECISA</span><h2>Em que podemos ajudar?</h2><p>Escolha uma categoria e conte-nos o que precisa.</p></div><button className="link" onClick={()=>setAll(v=>!v)}>{all?'Mostrar menos':'Ver todos os serviços'} <ArrowRight size={15}/></button></div><div className="categories">{(all?categories:categories.slice(0,6)).map(c=>{const Icon=c.icon;return <button className="category" key={c.name} onClick={()=>{setCategory(c.name);go('request')}}><span><Icon size={22}/></span><b>{c.name}</b><small>{c.detail}</small><ArrowRight className="cat-arrow" size={16}/></button>})}</div></section>
+   <section className="how"><div className="center"><span className="eyebrow">SEM COMPLICAÇÕES</span><h2>Três passos. Está tratado.</h2><p>Uma forma simples de encontrar quem sabe fazer.</p></div><div className="steps"><article><i>01</i><h3>Explique o que precisa</h3><p>Escolha o serviço e descreva o trabalho.</p></article><article><i>02</i><h3>Receba contactos</h3><p>A nossa equipa encaminha o pedido para profissionais adequados.</p></article><article><i>03</i><h3>Escolha com confiança</h3><p>Compare propostas e combine os detalhes.</p></article></div></section>
+   <section className="cta"><div><span className="eyebrow">É PROFISSIONAL?</span><h2>O seu próximo cliente pode estar aqui.</h2><p>Apresente os seus serviços e receba oportunidades na sua zona.</p></div><button className="btn dark" onClick={()=>go('provider')}>Quero juntar-me <ArrowRight size={17}/></button></section>
+  </main>}
+  {page==='request'&&<RequestForm initial={category} back={()=>go('home')} submit={addRequest}/>}
+  {page==='provider'&&<ProviderForm back={()=>go('home')} submit={addProvider}/>}
+  {page==='admin'&&<Admin requests={requests} providers={providers} offers={offers} back={()=>go('home')} status={status} approve={approve} addOffer={offer}/>}
+  <footer><div className="footer-main"><div className="brand footer-brand"><span className="mark">a.</span><span>AJEITA<small>PRECISOU? AJEITA.</small></span></div><p>O jeito mais simples de encontrar serviços na sua zona.</p><span><MapPin size={14}/> Guimarães, Portugal</span></div><div className="footer-bottom">© {new Date().getFullYear()} AJEITA. Protótipo em fase de validação.</div></footer>
+  {toast&&<div className="toast"><Check size={16}/>{toast}</div>}<div className="mode">{db?'SUPABASE LIGADO':'MODO DEMONSTRAÇÃO'}</div>
+ </div>
+}
+
+function RequestForm({initial,back,submit}:{initial:string;back:()=>void;submit:(v:Omit<Request,'id'|'createdAt'|'status'>)=>void}){
+ const [category,setCategory]=useState(initial),[title,setTitle]=useState(''),[description,setDescription]=useState(''),[location,setLocation]=useState('Guimarães'),[name,setName]=useState(''),[email,setEmail]=useState(''),[phone,setPhone]=useState(''),[consent,setConsent]=useState(false)
+ const valid=!!category&&title.trim().length>2&&description.trim().length>9&&!!name.trim()&&email.includes('@')&&!!phone.trim()&&consent
+ return <main className="form-page"><button className="back" onClick={back}>← Voltar ao início</button><div className="form-layout"><div className="form-intro"><span className="eyebrow">PEDIDO DE SERVIÇO</span><h1>Conte-nos o que <em>precisa.</em></h1><p>Preencha o formulário. A equipa AJEITA analisará o pedido e procurará profissionais adequados na sua zona.</p><div className="promise"><ShieldCheck/> Os dados serão utilizados para gerir este pedido.</div></div><form className="form-card" onSubmit={e=>{e.preventDefault();if(valid)submit({category,title,description,location,name,email,phone})}}><h2>O seu pedido</h2><label>Tipo de serviço<select value={category} required onChange={e=>setCategory(e.target.value)}><option value="">Seleccione uma categoria</option>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select></label><label>Resuma o trabalho<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ex.: Pintar sala e corredor"/></label><label>Descreva o que precisa<textarea required minLength={10} rows={4} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Explique o trabalho, dimensões aproximadas e urgência..."/></label><div className="two"><label>Localidade<select value={location} onChange={e=>setLocation(e.target.value)}>{regions.map(r=><option key={r}>{r}</option>)}</select></label><label>Telefone<input required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="9xx xxx xxx"/></label></div><div className="two"><label>Nome<input required value={name} onChange={e=>setName(e.target.value)} placeholder="O seu nome"/></label><label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nome@email.com"/></label></div><label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> Autorizo a utilização dos meus dados para tratar este pedido.</label><button className="btn primary full" disabled={!valid}>Enviar pedido <ArrowRight size={16}/></button><small className="note">O envio não constitui contratação nem garante disponibilidade de profissionais.</small></form></div></main>
+}
+function ProviderForm({back,submit}:{back:()=>void;submit:(v:Omit<Provider,'id'|'createdAt'|'approved'>)=>void}){
+ const [name,setName]=useState(''),[kind,setKind]=useState<Provider['kind']>('Profissional independente'),[category,setCategory]=useState(''),[location,setLocation]=useState('Guimarães'),[phone,setPhone]=useState(''),[email,setEmail]=useState(''),[description,setDescription]=useState(''),[consent,setConsent]=useState(false)
+ const valid=!!name.trim()&&!!category&&!!phone.trim()&&email.includes('@')&&description.trim().length>9&&consent
+ return <main className="form-page"><button className="back" onClick={back}>← Voltar ao início</button><div className="form-layout"><div className="form-intro"><span className="eyebrow">REDE DE PROFISSIONAIS</span><h1>O seu trabalho merece <em>mais oportunidades.</em></h1><p>Apresente a sua actividade à AJEITA. Estamos a construir uma rede local de profissionais e empresas.</p><div className="promise"><BadgeCheck/> Os registos são analisados antes de serem apresentados aos clientes.</div></div><form className="form-card" onSubmit={e=>{e.preventDefault();if(valid)submit({name,kind,category,location,phone,email,description})}}><h2>Registo de prestador</h2><label>Nome profissional ou empresa<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Nome ou empresa"/></label><label>Tipo de prestador<select value={kind} onChange={e=>setKind(e.target.value as Provider['kind'])}><option>Profissional independente</option><option>Empresa</option></select></label><label>Principal serviço<select required value={category} onChange={e=>setCategory(e.target.value)}><option value="">Seleccione uma categoria</option>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select></label><label>Zona de trabalho<select value={location} onChange={e=>setLocation(e.target.value)}>{regions.map(r=><option key={r}>{r}</option>)}</select></label><div className="two"><label>Telefone<input required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="9xx xxx xxx"/></label><label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nome@email.com"/></label></div><label>Experiência e especialidades<textarea rows={4} minLength={10} required value={description} onChange={e=>setDescription(e.target.value)} placeholder="Experiência, especialidades, disponibilidade..."/></label><label className="check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> Autorizo a utilização dos meus dados para análise deste registo.</label><button className="btn primary full" disabled={!valid}>Enviar candidatura <ArrowRight size={16}/></button><small className="note">A aprovação depende de validação pela equipa. O registo não garante trabalhos.</small></form></div></main>
+}
+function Admin({requests,providers,offers,back,status,approve,addOffer}:{requests:Request[];providers:Provider[];offers:Offer[];back:()=>void;status:(id:string,s:Status)=>void;approve:(id:string)=>void;addOffer:(id:string,n:string,p:string,m:string)=>void}){
+ const [tab,setTab]=useState<'requests'|'providers'|'offers'>('requests'),[rid,setRid]=useState(''),[name,setName]=useState(''),[price,setPrice]=useState(''),[message,setMessage]=useState('')
+ return <main className="admin"><button className="back" onClick={back}>← Voltar ao início</button><div className="admin-head"><div><span className="eyebrow">PAINEL INTERNO</span><h1>Gestão AJEITA</h1><p>Pedidos, prestadores e propostas.</p></div><span className="warning">⚠ Protótipo sem autenticação</span></div><div className="stats"><div><small>Pedidos</small><b>{requests.length}</b></div><div><small>Prestadores</small><b>{providers.length}</b></div><div><small>Por validar</small><b>{providers.filter(p=>!p.approved).length}</b></div><div><small>Propostas</small><b>{offers.length}</b></div></div><div className="tabs"><button className={tab==='requests'?'active':''} onClick={()=>setTab('requests')}>Pedidos</button><button className={tab==='providers'?'active':''} onClick={()=>setTab('providers')}>Prestadores</button><button className={tab==='offers'?'active':''} onClick={()=>setTab('offers')}>Propostas</button></div>
+ {tab==='requests'&&<div className="admin-list">{requests.map(r=><article className="admin-card" key={r.id}><div className="row"><small>{r.id}</small><span className="pill">{r.status}</span></div><h3>{r.title}</h3><p>{r.category} · {r.location} · {r.name}</p><p>{r.description}</p><div className="two"><select value={r.status} onChange={e=>status(r.id,e.target.value as Status)}>{['Novo','A contactar','Propostas recebidas','Contratado','Concluído'].map(x=><option key={x}>{x}</option>)}</select><button className="btn outline" onClick={()=>{setRid(r.id);setTab('offers')}}>Registar proposta</button></div></article>)}</div>}
+ {tab==='providers'&&<div className="admin-list">{providers.length===0&&<div className="empty">Ainda não existem candidaturas.</div>}{providers.map(p=><article className="admin-card" key={p.id}><div className="row"><small>{p.id}</small><span className="pill">{p.approved?'Aprovado':'Por validar'}</span></div><h3>{p.name}</h3><p>{p.kind} · {p.category} · {p.location}</p><p>{p.description}</p><p>{p.email} · {p.phone}</p>{!p.approved&&<button className="btn primary" onClick={()=>approve(p.id)}>Aprovar prestador</button>}</article>)}</div>}
+ {tab==='offers'&&<div className="offer-box"><h2>Registar proposta</h2><label>Pedido<select value={rid} onChange={e=>setRid(e.target.value)}><option value="">Seleccione um pedido</option>{requests.map(r=><option key={r.id} value={r.id}>{r.id} — {r.title}</option>)}</select></label><label>Profissional<input value={name} onChange={e=>setName(e.target.value)} placeholder="Nome do prestador"/></label><label>Valor indicativo (€)<input value={price} onChange={e=>setPrice(e.target.value)} placeholder="Ex.: 450"/></label><label>Mensagem<textarea value={message} onChange={e=>setMessage(e.target.value)} rows={3}/></label><button className="btn primary" disabled={!rid||!name.trim()||!price.trim()} onClick={()=>{addOffer(rid,name,price,message);setName('');setPrice('');setMessage('')}}>Guardar proposta</button><h2>Propostas registadas ({offers.length})</h2>{offers.map(o=><div className="offer-row" key={o.id}><b>{o.providerName}</b><span>{o.price} €</span><small>{requests.find(r=>r.id===o.requestId)?.title||o.requestId}</small></div>)}</div>}
+ </main>
+}
