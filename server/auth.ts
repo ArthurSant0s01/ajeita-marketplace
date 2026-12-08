@@ -1,6 +1,6 @@
 import { verifyToken } from '@clerk/backend'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { sql } from './db'
+import { getSql } from './db'
 
 export type AuthUser = { id: string; email: string | null }
 
@@ -25,7 +25,7 @@ export async function requireUser(req: VercelRequest, res: VercelResponse): Prom
       return null
     }
 
-    await sql`
+    await getSql()`
       insert into public.users (clerk_user_id)
       values (${userId})
       on conflict (clerk_user_id) do nothing
@@ -33,21 +33,26 @@ export async function requireUser(req: VercelRequest, res: VercelResponse): Prom
 
     return { id: userId, email: null }
   } catch {
-    res.status(401).json({ error: 'Sessão inválida ou expirada.' })
+    res.status(401).json({ error: 'Sessão inválida, expirada ou serviço de autenticação indisponível.' })
     return null
   }
 }
 
 export async function requireAdmin(userId: string, res: VercelResponse): Promise<boolean> {
-  const rows = await sql`
-    select 1
-    from public.user_roles
-    where clerk_user_id = ${userId} and role = 'admin'
-    limit 1
-  `
-  if (rows.length === 0) {
-    res.status(403).json({ error: 'Acesso reservado à administração.' })
+  try {
+    const rows = await getSql()`
+      select 1
+      from public.user_roles
+      where clerk_user_id = ${userId} and role = 'admin'
+      limit 1
+    `
+    if (rows.length === 0) {
+      res.status(403).json({ error: 'Acesso reservado à administração.' })
+      return false
+    }
+    return true
+  } catch {
+    res.status(503).json({ error: 'Serviço temporariamente indisponível.' })
     return false
   }
-  return true
 }
