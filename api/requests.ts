@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { z } from 'zod'
 import { requireAdmin, requireUser } from '../server/auth'
-import { sql } from '../server/db'
+import { getSql } from '../server/db'
 
 const requestSchema = z.object({
   category: z.string().trim().min(2).max(80),
@@ -20,7 +20,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos.', details: parsed.error.flatten() })
 
     try {
-      const [created] = await sql`
+      const [created] = await getSql()`
         insert into public.service_requests
           (customer_id, category, title, description, location, customer_name, customer_phone)
         values
@@ -39,7 +39,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!user) return
     if (!(await requireAdmin(user.id, res))) return
     try {
-      const rows = await sql`
+      const rows = await getSql()`
         select id, category, title, description, location, customer_name, customer_phone, status, created_at
         from public.service_requests
         order by created_at desc
