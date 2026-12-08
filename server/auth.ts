@@ -1,6 +1,6 @@
 import { verifyToken } from '@clerk/backend'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { getSql } from './db'
+import { getSql } from './db.js'
 
 export type AuthUser = { id: string; email: string | null }
 
