@@ -40,12 +40,13 @@ export async function requireUser(req: VercelRequest, res: VercelResponse): Prom
 
 export async function requireAdmin(userId: string, res: VercelResponse): Promise<boolean> {
   try {
-    const rows = await getSql()`
+    const result = await getSql()`
       select 1
       from public.user_roles
       where clerk_user_id = ${userId} and role = 'admin'
       limit 1
     `
+    const rows = Array.isArray(result) ? result : result.rows
     if (rows.length === 0) {
       res.status(403).json({ error: 'Acesso reservado à administração.' })
       return false
