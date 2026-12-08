@@ -3,41 +3,50 @@
 Marketplace local de serviços para Guimarães e arredores.
 
 ## Stack
-- React + TypeScript + Vite
-- Supabase (integração opcional por variáveis de ambiente)
-- Vercel (deploy manual após revisão)
 
-## Serviços iniciais
-Remodelações, pladur, pintura, electricidade, canalização, pequenas reparações, jardinagem, limpezas, construção civil e carpintaria.
+- React + TypeScript + Vite
+- Vercel (frontend e funções API Node.js)
+- Neon PostgreSQL (base de dados)
+- Clerk (autenticação)
+- Cloudflare R2 (armazenamento privado de ficheiros)
 
 ## Executar localmente
-Requer Node.js 20 ou superior.
+
+Requer Node.js 20.9 ou superior.
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-## Build
+Para testar as funções API localmente, ligar o projecto à Vercel e executar `npx vercel dev`.
+
+## Build e validação
+
 ```bash
+npm run typecheck:api
 npm run build
-npm run preview
 ```
 
-## Supabase
-1. Criar projecto Supabase.
-2. Rever e executar `supabase/schema.sql`.
-3. Configurar Auth e políticas RLS estritas antes de usar dados reais.
-4. Copiar `.env.example` para `.env.local`.
-5. Preencher `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
+## Infraestrutura
 
-## Limitações deste MVP
-- O painel interno não tem autenticação. Não publicar aberto nem guardar dados reais nele.
-- O formulário de registo não verifica identidade, certificações, seguros ou qualificações.
-- As propostas são registadas pelo operador; o prestador ainda não tem área autenticada.
-- Sem pagamentos, chat, notificações ou contratos electrónicos.
-- Sem Supabase, os dados ficam apenas no navegador local.
-- A ligação Supabase é inicial e requer Auth, RLS e regras de autorização antes da produção.
+Consultar [docs/architecture.md](docs/architecture.md) para criar e ligar Neon, Clerk, Cloudflare R2 e variáveis de ambiente.
 
-## Próxima fase
-Implementar autenticação, perfis (cliente/prestador/admin), políticas RLS e testes; só depois ligar dados reais.
+Executar a migração inicial `database/migrations/0001_initial.sql` no SQL Editor do Neon antes de utilizar os endpoints que acedem à base de dados.
+
+## Estado actual
+
+- [x] Esquema PostgreSQL inicial para utilizadores, papéis, prestadores, pedidos, propostas e ficheiros.
+- [x] Base de API Vercel com verificação de tokens Clerk.
+- [x] Criação de pedidos autenticados e consulta administrativa protegida.
+- [x] Geração de URLs de upload temporárias para R2.
+- [x] ClerkProvider preparado no ponto de entrada React.
+- [ ] Criar projecto Neon e aplicar a migração.
+- [ ] Criar aplicação Clerk e configurar as chaves.
+- [ ] Criar bucket privado R2 e gerar credenciais limitadas ao bucket.
+- [ ] Adicionar as variáveis secretas à Vercel.
+- [ ] Migrar os formulários e o painel demonstrativo para a API autenticada.
+- [ ] Implementar criação/gestão de propostas, chat, pagamentos, rate limiting, auditoria e testes de autorização.
+
+**Não publicar com dados reais ainda.** A interface actual continua parcialmente em modo de demonstração/localStorage. A autenticação e os endpoints de backend estão preparados, mas os serviços externos e as variáveis ainda não foram ligados. O painel demonstrativo não deve ser utilizado para gerir dados reais.
